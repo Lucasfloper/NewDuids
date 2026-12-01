@@ -133,8 +133,6 @@
                 radial-gradient(ellipse at 100% 100%, rgba(117, 68, 99, .20), transparent 48%),
                 linear-gradient(145deg, rgba(67, 43, 62, .97), rgba(34, 26, 40, .985));
             box-shadow: 0 17px 38px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .09);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
         }
 
         .music-player::before {
@@ -1349,7 +1347,6 @@
                     </svg></button>
             </div>
             <div id="videoEmbed" hidden></div>
-            <a class="video-open" id="videoOpen" href="#" target="_blank" rel="noopener" hidden>Abrir vídeo ♡</a>
             <p class="video-note" id="videoNote">O clipe será carregado aqui quando a surpresa for desbloqueada. ♡</p>
             <div class="surprise-actions"><button class="later" id="closeSurprise" type="button">Guardar esse
                     carinho</button>
@@ -1394,10 +1391,11 @@
         /* ======================================================
            VÍDEO SURPRESA — COLE AQUI O LINK DO VÍDEO
            Aceita: link direto (.mp4/.webm/.mov), YouTube ou Google Drive.
-           Qualquer outro link vira um botão "Abrir vídeo" que abre a página.
+           Todos carregam aqui dentro da página (Vimeo e outros links também).
+           Obs.: sites como Instagram/TikTok bloqueiam isso; prefira YouTube, Drive ou .mp4
            Deixe "" para usar o arquivo local assets/clipe-surpresa.mp4
            ====================================================== */
-        window.SURPRISE_VIDEO_URL = "https://dai.ly/xc1bw8i";
+        window.SURPRISE_VIDEO_URL = "";
     </script>
     <script>
         (function () {
@@ -1579,13 +1577,14 @@
             function resizeGameCanvas() {
                 const rect = gameCanvas.getBoundingClientRect();
                 if (!rect.width || !rect.height) return;
-                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
                 gameWidth = rect.width;
                 gameHeight = rect.height;
                 gameScale = gameWidth / 390;
                 gameCanvas.width = Math.round(rect.width * dpr);
                 gameCanvas.height = Math.round(rect.height * dpr);
                 gameCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                dprG = dpr; buildSprites(); buildBackground();
                 if (!gameRunning && !gameFinished) {
                     obstacles = [{x: gameWidth + 180, type: "ground", passed: false}];
                 }
@@ -1605,7 +1604,7 @@
             // Imagens SVG leves (carregadas uma vez, como data URI)
             const svgImg = svg => {
                 const i = new Image();
-                i.onload = () => {if (!gameRunning) drawGame();};
+                i.onload = () => {buildSprites(); if (!gameRunning) drawGame();};
                 i.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
                 return i;
             };
@@ -1617,73 +1616,75 @@
             };
             const ready = im => im.complete && im.naturalWidth > 0;
 
-            function drawFlowerObstacle(x, floor) {
-                const h = 42 * gameScale, w = h * 40 / 72;
-                if (ready(IMG.rose)) gameCtx.drawImage(IMG.rose, x - w / 2, floor + 2 - h, w, h);
-                else {gameCtx.fillStyle = "#e0628d"; gameCtx.beginPath(); gameCtx.arc(x, floor - 24 * gameScale, 8 * gameScale, 0, 7); gameCtx.fill();}
+            let SP = {}, bgCanvas = null, dprG = 1;
+            // Rasteriza cada SVG uma única vez no tamanho final (evita re-render a cada frame)
+            function sprite(im, w, h) {
+                const c = document.createElement("canvas");
+                c.width = Math.max(1, Math.round(w * dprG)); c.height = Math.max(1, Math.round(h * dprG));
+                c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+                return c;
             }
-
-            function drawSkyObstacle(x, floor) {
-                const d = 28 * gameScale, y = floor - 49 * gameScale;
-                if (ready(IMG.spark)) gameCtx.drawImage(IMG.spark, x - d / 2, y - d / 2, d, d);
-                else {gameCtx.fillStyle = "#f19ab8"; gameCtx.beginPath(); gameCtx.arc(x, y, 8 * gameScale, 0, 7); gameCtx.fill();}
+            function buildSprites() {
+                if (![IMG.heart, IMG.rose, IMG.spark].every(ready)) return;
+                const D = heartSize() * 2.2, rh = 42 * gameScale, rw = rh * 40 / 72, sd = 28 * gameScale, fd = 10 * gameScale;
+                SP = {heart: sprite(IMG.heart, D, D), D, rose: sprite(IMG.rose, rw, rh), rw, rh, spark: sprite(IMG.spark, sd, sd), sd, mini: sprite(IMG.heart, fd, fd), fd};
+            }
+            // Cenário estático desenhado uma vez (lua, estrelas, colinas, chão)
+            function buildBackground() {
+                const w = gameWidth, h = gameHeight, floor = groundY(), sc = gameScale;
+                const c = document.createElement("canvas");
+                c.width = Math.round(w * dprG); c.height = Math.round(h * dprG);
+                const x = c.getContext("2d"); x.scale(dprG, dprG);
+                const mx = w * .82, my = h * .2;
+                const mg = x.createRadialGradient(mx, my, 0, mx, my, h * .3);
+                mg.addColorStop(0, "rgba(255,226,236,.55)"); mg.addColorStop(1, "rgba(255,214,228,0)");
+                x.fillStyle = mg; x.fillRect(0, 0, w, h);
+                x.fillStyle = "#ffeaf1"; x.beginPath(); x.arc(mx, my, h * .045, 0, 7); x.fill();
+                x.fillStyle = "rgba(255,226,238,.6)";
+                [[.13, .19], [.36, .29], [.66, .15], [.5, .1], [.27, .1], [.93, .42]].forEach(([sx, sy]) => {x.beginPath(); x.arc(w * sx, h * sy, 1.3, 0, 7); x.fill();});
+                x.fillStyle = "rgba(122,63,94,.45)";
+                x.beginPath(); x.moveTo(0, floor + 2); x.lineTo(0, floor - 18 * sc);
+                x.quadraticCurveTo(w * .18, floor - 46 * sc, w * .38, floor - 20 * sc);
+                x.quadraticCurveTo(w * .6, floor + 2, w * .78, floor - 28 * sc);
+                x.quadraticCurveTo(w * .92, floor - 44 * sc, w, floor - 16 * sc);
+                x.lineTo(w, floor + 2); x.closePath(); x.fill();
+                const gg = x.createLinearGradient(0, floor, 0, h);
+                gg.addColorStop(0, "rgba(226,140,172,.38)"); gg.addColorStop(1, "rgba(226,140,172,0)");
+                x.fillStyle = gg; x.fillRect(0, floor + 2, w, h - floor);
+                x.strokeStyle = "rgba(255,200,220,.4)"; x.lineWidth = 1.3;
+                x.beginPath(); x.moveTo(10, floor + 2); x.lineTo(w - 10, floor + 2); x.stroke();
+                bgCanvas = c;
             }
 
             function drawGame() {
-                const w = gameWidth, h = gameHeight, floor = groundY(), px = playerX();
-                const t = performance.now() / 1000, sc = gameScale;
+                const w = gameWidth, h = gameHeight, floor = groundY(), px = playerX(), sc = gameScale;
+                const t = performance.now() / 1000;
                 gameCtx.clearRect(0, 0, w, h);
-                // lua com brilho suave
-                const mx = w * .82, my = h * .2;
-                const mg = gameCtx.createRadialGradient(mx, my, 0, mx, my, h * .3);
-                mg.addColorStop(0, "rgba(255,226,236,.55)"); mg.addColorStop(1, "rgba(255,214,228,0)");
-                gameCtx.fillStyle = mg; gameCtx.fillRect(0, 0, w, h);
-                gameCtx.fillStyle = "#ffeaf1"; gameCtx.beginPath(); gameCtx.arc(mx, my, h * .045, 0, 7); gameCtx.fill();
-                // estrelinhas cintilando
-                [[.13, .19], [.36, .29], [.66, .15], [.5, .1], [.27, .1], [.93, .42]].forEach(([sx, sy], i) => {
-                    gameCtx.fillStyle = "rgba(255,226,238," + (.3 + .25 * Math.sin(t * 2 + i * 1.7)).toFixed(2) + ")";
-                    gameCtx.beginPath(); gameCtx.arc(w * sx, h * sy, 1.3, 0, 7); gameCtx.fill();
-                });
-                // colinas ao fundo
-                gameCtx.fillStyle = "rgba(122,63,94,.45)";
-                gameCtx.beginPath(); gameCtx.moveTo(0, floor + 2); gameCtx.lineTo(0, floor - 18 * sc);
-                gameCtx.quadraticCurveTo(w * .18, floor - 46 * sc, w * .38, floor - 20 * sc);
-                gameCtx.quadraticCurveTo(w * .6, floor + 2, w * .78, floor - 28 * sc);
-                gameCtx.quadraticCurveTo(w * .92, floor - 44 * sc, w, floor - 16 * sc);
-                gameCtx.lineTo(w, floor + 2); gameCtx.closePath(); gameCtx.fill();
-                // corações flutuando ao fundo
-                if (ready(IMG.heart)) {
-                    gameCtx.globalAlpha = .2;
-                    for (let i = 0; i < 5; i++) {
-                        const m = w + 40, d = (9 + (i % 3) * 3) * sc;
-                        const fx = ((((i * .23 + .08) * w - t * (7 + i * 3) * sc) % m) + m) % m - 20;
-                        gameCtx.drawImage(IMG.heart, fx, h * (.14 + i * .09) + Math.sin(t + i) * 4, d, d);
+                if (bgCanvas) gameCtx.drawImage(bgCanvas, 0, 0, w, h);
+                if (SP.mini) {
+                    gameCtx.globalAlpha = .22;
+                    for (let i = 0; i < 4; i++) {
+                        const m = w + 40;
+                        const fx = ((((i * .27 + .08) * w - t * (7 + i * 3) * sc) % m) + m) % m - 20;
+                        gameCtx.drawImage(SP.mini, fx, h * (.14 + i * .11) + Math.sin(t + i) * 4, SP.fd, SP.fd);
                     }
                     gameCtx.globalAlpha = 1;
                 }
-                // chão macio
-                const gg = gameCtx.createLinearGradient(0, floor, 0, h);
-                gg.addColorStop(0, "rgba(226,140,172,.38)"); gg.addColorStop(1, "rgba(226,140,172,0)");
-                gameCtx.fillStyle = gg; gameCtx.fillRect(0, floor + 2, w, h - floor);
-                gameCtx.strokeStyle = "rgba(255,200,220,.4)"; gameCtx.lineWidth = 1.3;
-                gameCtx.beginPath(); gameCtx.moveTo(10, floor + 2); gameCtx.lineTo(w - 10, floor + 2); gameCtx.stroke();
-                // coração da jogadora
                 const hs = heartSize(), air = Math.min(runnerY / (60 * sc), 1);
-                gameCtx.fillStyle = "rgba(233,154,181," + (.28 * (1 - air * .7)).toFixed(3) + ")";
+                gameCtx.fillStyle = "rgba(233,154,181," + (.28 * (1 - air * .7)).toFixed(2) + ")";
                 gameCtx.beginPath(); gameCtx.ellipse(px, floor + 2, hs * (.8 - air * .3), hs * .16, 0, 0, 7); gameCtx.fill();
                 gameCtx.save();
                 gameCtx.translate(px, floor - playerGroundOffset() - runnerY);
                 const beat = 1 + (gameRunning && runnerY < 1 ? Math.sin(t * 6.5) * .05 : 0);
                 gameCtx.rotate(Math.max(-.3, Math.min(.3, -runnerVelocity * .02)));
                 gameCtx.scale(beat, beat);
-                if (ready(IMG.heart)) {
-                    const D = hs * 2.2;
-                    gameCtx.drawImage(IMG.heart, -D / 2, hs - D * .906, D, D);
-                } else {
-                    heartPath(gameCtx, hs); gameCtx.fillStyle = "#f0a0ba"; gameCtx.fill();
-                }
+                if (SP.heart) gameCtx.drawImage(SP.heart, -SP.D / 2, hs - SP.D * .906, SP.D, SP.D);
+                else {heartPath(gameCtx, hs); gameCtx.fillStyle = "#f0a0ba"; gameCtx.fill();}
                 gameCtx.restore();
-                obstacles.forEach(ob => ob.type === "ground" ? drawFlowerObstacle(ob.x, floor) : drawSkyObstacle(ob.x, floor));
+                for (const ob of obstacles) {
+                    if (ob.type === "ground") {if (SP.rose) gameCtx.drawImage(SP.rose, ob.x - SP.rw / 2, floor + 2 - SP.rh, SP.rw, SP.rh);}
+                    else if (SP.spark) gameCtx.drawImage(SP.spark, ob.x - SP.sd / 2, floor - 49 * sc - SP.sd / 2, SP.sd, SP.sd);
+                }
             }
 
             function resetGame() {
@@ -1753,7 +1754,7 @@
                     return Math.abs(playerCenterY - skyY) < playerRadius + 10 * gameScale;
                 });
                 if (hit) {
-                    gameRunning = false;
+                    gameRunning = false; window.__gameRunning = false;
                     gameStatus.textContent = "Quase! Respire e tente novamente ♡";
                     gameStart.textContent = "Tentar novamente";
                     drawGame(); return;
@@ -1764,7 +1765,7 @@
             }
             function startGame() {
                 if (gameFinished) return;
-                resetGame(); gameRunning = true;
+                resetGame(); gameRunning = true; window.__gameRunning = true;
                 gameStart.textContent = "Pular";
                 gameStatus.textContent = "Toque na tela para pular ♡";
                 lastFrame = 0;
@@ -1774,7 +1775,7 @@
             function setupSurpriseVideo() {
                 const url = String(window.SURPRISE_VIDEO_URL || "").trim();
                 const controls = document.querySelector(".video-controls");
-                const embed = document.getElementById("videoEmbed"), open = document.getElementById("videoOpen");
+                const embed = document.getElementById("videoEmbed");
                 if (!url) {if (!surpriseVideo.currentSrc) surpriseVideo.load(); return;}
                 const mode = (video, ctl, frame) => {
                     surpriseVideo.style.display = video ? "block" : "none";
@@ -1792,17 +1793,17 @@
                 };
                 let m;
                 if ((m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/))([\w-]{11})/))) frame("https://www.youtube.com/embed/" + m[1] + "?playsinline=1&rel=0");
-                else if ((m = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/))) frame("https://drive.google.com/file/d/" + m[1] + "/preview");
+                else if ((m = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]+)/))) frame("https://drive.google.com/file/d/" + m[1] + "/preview");
+                else if ((m = url.match(/vimeo\.com\/(?:video\/)?(\d+)/))) frame("https://player.vimeo.com/video/" + m[1]);
                 else if (/\.(mp4|webm|m4v|mov)(\?|#|$)/i.test(url)) {
                     if (surpriseVideo.getAttribute("src") !== url) {surpriseVideo.src = url; surpriseVideo.load();}
                     mode(true, true, false);
-                } else mode(false, false, false);
-                open.href = url; open.hidden = false;
+                } else frame(url);
                 videoNote.textContent = "Um carinho guardado especialmente para você. ♡";
             }
 
             function finishGame() {
-                gameRunning = false; gameFinished = true; gameScore = 150;
+                gameRunning = false; window.__gameRunning = false; gameFinished = true; gameScore = 150;
                 gameScoreLabel.textContent = "150";
                 gameStatus.textContent = "Você conquistou a surpresa! ♡";
                 gameStart.textContent = "Rever surpresa ♡";
@@ -1876,7 +1877,7 @@
 
         const worldEl = document.getElementById("world");
         renderer.setSize(worldEl.clientWidth || innerWidth, worldEl.clientHeight || innerHeight, false);
-        renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
         renderer.shadowMap.enabled = false;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -2497,7 +2498,8 @@
 
             });
 
-            renderer.render(scene, camera);
+            // não renderiza a carta enquanto joga ou quando está fora da tela
+            if (!(window.__gameRunning && !isOpen) && worldEl.getBoundingClientRect().bottom > 0) renderer.render(scene, camera);
         }
 
         animate();
@@ -2513,7 +2515,7 @@
             camera.updateProjectionMatrix();
 
             renderer.setSize(vw, vh, false);
-            renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+            renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 
             // Mantém a carta confortável no celular
             const narrow = vw < 600;
